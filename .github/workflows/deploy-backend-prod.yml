@@ -1,0 +1,38 @@
+name: Deploy Backend to PRODUCTION
+
+on:
+  # Sự kiện kích hoạt thủ công trên giao diện GitHub
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Nhập mã Tag của Image ĐÃ TEST THÀNH CÔNG trên DEV"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  # Cập nhật Manifest cho Production
+  gitops-deploy-prod:
+    name: Cập nhật K8s Manifest (PROD)
+    # Tái sử dụng lại chính cái module GitOps
+    uses: ./.github/workflows/gitops-update.yaml
+    with:
+      environment: "prod" # Truyền biến báo cho bot biết là sửa file values-prod.yaml
+      chart_path: "k8s/backend-chart"
+      new_tag: ${{ inputs.image_tag }}
+    secrets: inherit
+
+  # Bắn thông báo báo động cấp độ cao lên Slack
+  notify-slack-prod:
+    needs: [gitops-deploy-prod]
+    if: always()
+    uses: ./.github/workflows/slack-notify.yaml
+    with:
+      service_name: "Backend Node.js"
+      environment: "PRODUCTION"
+      is_success: ${{ !contains(needs.*.result, 'failure') }}
+    secrets:
+      # Lời khuyên: Lên Slack tạo 1 kênh #prod-alerts, lấy Webhook URL lưu vào secret SLACK_WEBHOOK_PROD
+      WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_PROD }}

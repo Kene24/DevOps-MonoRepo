@@ -1,0 +1,49 @@
+name: Reusable GitOps Updater (Helm Chart)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "Môi trường deploy"
+        required: true
+        type: string
+      chart_path:
+        description: "Đường dẫn tới thư mục Helm Chart"
+        required: true
+        type: string
+      new_tag:
+        description: "Tag mới (Short SHA hoặc version)"
+        required: true
+        type: string
+
+permissions:
+  contents: write # Phải có quyền ghi để commit code
+
+jobs:
+  update-manifest:
+    name: Cập nhật Helm Values
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.ref_name }} # Checkout đúng nhánh đang chạy
+
+      - name: Update Helm Values and Push
+        run: |
+          git config --global user.name "GitHub Actions Bot"
+          git config --global user.email "actions@github.com"
+
+          # Định nghĩa file values cần sửa dựa trên môi trường
+          VALUES_FILE="${{ inputs.chart_path}}/values-${{ inputs.environment }}.yaml"
+
+          # Sử dụng yq để cập nhật tag mới trong file values
+          yq e ".image.tag = \"${{ inputs.new_tag}}\"" -i $VALUES_FILE
+
+          # add, commit và push
+          git add $VALUES_FILE
+
+          # Check xem có sự thay đổi nào không trước khi commit, tránh lỗi báo "nothing to commit"
+          git diff-index --quiet HEAD || git commit -m "GitOps: Update ${{ inputs.new_tag }} to tag ${{ inputs.inputs.environment }}"
+
+          git push origin ${{ github.ref_name }}

@@ -1,0 +1,12 @@
+location            = "southeastasia"
+environment         = "prod"
+resource_group_name = "nt548-devsecops-rg-prod" # Tên RG mới
+acr_name            = "nt548devsecopsacrdevsecops"
+aks_cluster_name    = "nt548-devsecops-aks-prod" # Tên AKS mới
+aks_node_count      = 1
+aks_vm_size         = "Standard_D2s_v3"  # Máy ảo xịn hơn (Nhiều CPU/RAM hơn B-series của dev)
+mysql_server_name   = "nt548-mysql-prod-server-khiem"
+db_admin_user       = "prodadmin"
+db_admin_password   = "ProdSecurePass2026!!" # Mật khẩu khác cho bảo mật
+storage_account_name = "nt548stprodkhiem"
+aks_dns_prefix       = "devsecopsaksprodkhiem"

@@ -1,0 +1,72 @@
+name: Backend CI/CD Pipeline
+
+#Cho phép CI chạy trên cả nhánh main và các nhánh feature
+on:
+  push:
+    branches: ["main", "feature/*"]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml" # Chạy lại khi sửa chính file này
+
+# cấp quyền cho OIDC để kết nối Azure không mật khẩu
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  unit-test:
+    name: Unit Test
+    uses: ./.github/workflows/node-unit-test.yaml
+    with:
+      working_directory: "./backend"
+    secrets: inherit
+
+  # Quét tĩnh mã nguồn với Trivy (SAST)
+  trivy-scan:
+    needs: [unit-test] # Bắt buộc phải chờ unit-test
+    uses: ./.github/workflows/security-scan.yaml
+    with:
+      scan_target: "./backend"
+
+  # 3. Phân tích chất lượng code (Chỉ chạy nếu unit-test Pass)
+  sonar-scan:
+    needs: [unit-test] # Bắt buộc phải chờ unit-test
+    uses: ./.github/workflows/sonar-scan.yaml
+    with:
+      scan_target: "backend/"
+      project_key: "jkay2005_devsecops-monorepo"
+    secrets: inherit #Lệnh này cho phép truyền các biến môi trường (Azure, GitHub) từ file mẹ xuống file con
+
+  # Đóng gói, quét lỗ hổng Image & Push
+  build-and-push:
+    needs: [trivy-scan, sonar-scan]
+    uses: ./.github/workflows/docker-build-scan-push.yaml
+    with:
+      context_dir: "./backend"
+      image_name: "devsecops-backend"
+    secrets: inherit
+
+  # 4. Triển khai liên tục (GitOps)
+  gitops-deploy:
+    needs: build-and-push
+    uses: ./.github/workflows/gitops-update.yaml
+    with:
+      environment: "dev" # Truyền tên môi trường là dev
+      chart_path: "k8s/backend-chart" # trỏ vào folder Helm Chart
+      new_tag: ${{ needs.build-and-push.outputs.image_tag }}
+    secrets: inherit
+
+  notify-slack:
+    # Bắt buộc phải chờ TẤT CẢ các bước trên chạy xong (Kể cả bước test đầu tiên)
+    needs: [unit-test, trivy-scan, sonar-scan, build-and-push, gitops-deploy]
+    # always() đảm bảo bước này luôn chạy dù các bước trên có bị fail
+    if: always()
+    uses: ./.github/workflows/slack-notify.yaml
+    with:
+      service_name: "Backend Node.js"
+      environment: "DEV"
+      # Logic kiểm tra: Nếu KHÔNG có job nào bị 'failure', thì is_success = true
+      is_success: ${{ !contains(needs.*.result, 'failure') }}
+    secrets:
+      # Truyền chìa khóa của kênh DEV vào
+      WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_DEV }}

@@ -1,0 +1,16 @@
+replicaCount: 1
+image:
+  repository: nt548devsecopsacrdevsecops.azurecr.io/devsecops-backend
+  tag: "014a365"
+  pullPolicy: Always
+serviceMonitor:
+  enabled: false
+env:
+  NODE_ENV: "production"
+resources:
+  requests:
+    cpu: "20m" # Chỉ xin 0.02 CPU (cực thấp)
+    memory: "64Mi"
+  limits:
+    cpu: "200m"
+    memory: "128Mi"

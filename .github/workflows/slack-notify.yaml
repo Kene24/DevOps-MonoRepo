@@ -1,0 +1,42 @@
+name: Reusable Slack Notification
+
+on:
+  workflow_call:
+    inputs:
+      service_name:
+        description: "Tên dịch vụ (VD: Backend API, Web Admin, Mobile App)"
+        required: true
+        type: string
+      environment:
+        description: "Môi trường triển khai (VD: Dev, Prod)"
+        required: true
+        type: string
+      is_success:
+        description: "Trạng thái Pipeline (true = Thành công, false = Thất bại)"
+        required: true
+        type: boolean
+    secrets:
+      WEBHOOK_URL:
+        description: "Đường link Webhook của kênh Slack đích"
+        required: true
+
+jobs:
+  send-alert:
+    name: Phân luồng & Bắn tin nhắn
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gửi tin nhắn qua Slack
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          # 1. Bắn vào kênh nào? (Lấy từ secret do caller truyền vào)
+          SLACK_WEBHOOK: ${{ secrets.WEBHOOK_URL }}
+
+          # 2. Màu sắc tin nhắn (Xanh lá nếu true, Đỏ nếu false)
+          SLACK_COLOR: ${{ inputs.is_success == true && 'good' || 'danger' }}
+
+          # 3. Giao diện tin nhắn động
+          SLACK_USERNAME: "DevSecOps System"
+          SLACK_ICON_EMOJI: ${{ inputs.is_success == true && ':white_check_mark:' || ':rotating_light:' }}
+          SLACK_TITLE: "[${{ inputs.environment }}] Cập nhật từ ${{ inputs.service_name }}"
+          SLACK_MESSAGE: "Tiến trình CI/CD cho *${{ inputs.service_name }}* vừa kết thúc.\nTrạng thái: *${{ inputs.is_success == true && 'THÀNH CÔNG' || 'THẤT BẠI' }}*"
+          SLACK_FOOTER: "DevSecOps Enterprise Monorepo"

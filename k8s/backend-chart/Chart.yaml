@@ -1,0 +1,6 @@
+apiVersion: v2
+name: devsecops-backend
+description: A Helm chart for Kubernetes deployment of the backend service
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

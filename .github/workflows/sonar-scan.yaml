@@ -1,0 +1,54 @@
+name: Reusable SonarCloud Scan
+
+on:
+  workflow_call:
+    inputs:
+      scan_target:
+        description: "Đường dẫn thư mục cần quét"
+        required: true
+        type: string
+      project_key:
+        description: "Tên Project Key trên SonarCloud"
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  sonar-sast-scan:
+    name: Phân tích mã nguồn tĩnh (SAST)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v4 # Đã nâng cấp lên v4 để tương thích Node 24
+        with:
+          fetch-depth: 0
+
+      - name: Đăng nhập Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Lấy Secret từ Azure Key Vault (Sử dụng Azure CLI)
+        # Đã thay thế Azure/get-keyvault-secrets@v1 để loại bỏ lỗi 'set-output'
+        id: get_secret
+        run: |
+          SECRET_VAL=$(az keyvault secret show --name "SONAR-TOKEN" --vault-name "kv-devsecops-khiemdg" --query "value" -o tsv)
+          echo "::add-mask::$SECRET_VAL"
+          echo "SONAR_TOKEN=$SECRET_VAL" >> $GITHUB_ENV
+
+      - name: Chạy SonarQube Scanner
+        # Đã đổi từ sonarcloud-github-action sang sonarqube-scan-action theo chuẩn mới
+        uses: SonarSource/sonarqube-scan-action@master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=khiemdg
+            -Dsonar.projectKey=${{ inputs.project_key }}
+            -Dsonar.sources=${{ inputs.scan_target }}

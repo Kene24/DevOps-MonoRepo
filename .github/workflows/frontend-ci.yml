@@ -1,0 +1,69 @@
+name: Frontend CI/CD Pipeline
+
+on:
+  push:
+    branches: ["main", "feature/*"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+      - "k8s/frontend-chart/**" # Theo dõi cả sự thay đổi của chart
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  unit-test:
+    name: Unit Test
+    uses: ./.github/workflows/node-unit-test.yaml
+    with:
+      working_directory: "./frontend"
+      node_version: "20" # Version NodeJS của frontend
+    secrets: inherit
+
+  trivy-scan:
+    needs: [unit-test]
+    name: Quét Trivy
+    uses: ./.github/workflows/security-scan.yaml
+    with:
+      scan_target: "./frontend"
+
+  sonar-scan:
+    needs: [unit-test]
+    name: Quét SonarCloud
+    uses: ./.github/workflows/sonar-scan.yaml
+    with:
+      scan_target: "frontend/"
+      project_key: "jkay2005_devsecops-frontend"
+    # Kế thừa toàn bộ secrets để tự động truyền SONAR_TOKEN xuống workflow con
+    secrets: inherit
+
+  build-and-push:
+    needs: [trivy-scan, sonar-scan]
+    name: Build & Push Docker
+    uses: ./.github/workflows/docker-build-scan-push.yaml
+    with:
+      context_dir: "./frontend"
+      image_name: "devsecops-frontend"
+    secrets: inherit
+
+  gitops-deploy:
+    needs: build-and-push
+    name: Cập nhật Helm Values
+    uses: ./.github/workflows/gitops-update.yaml
+    with:
+      environment: "dev"
+      chart_path: "k8s/frontend-chart"
+      new_tag: ${{ needs.build-and-push.outputs.image_tag }}
+    secrets: inherit
+
+  notify-slack:
+    needs: [unit-test, trivy-scan, sonar-scan, build-and-push, gitops-deploy]
+    if: always()
+    uses: ./.github/workflows/slack-notify.yaml
+    with:
+      service_name: "Frontend Web (React/Vite)"
+      environment: "DEV"
+      is_success: ${{ !contains(needs.*.result, 'failure') }}
+    secrets:
+      WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_DEV }}

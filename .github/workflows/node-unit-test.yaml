@@ -1,0 +1,63 @@
+name: Reusable Node.js Unit Test
+
+on:
+  workflow_call:
+    inputs:
+      working_directory:
+        description: "Thư mục chứa package.json"
+        required: true
+        type: string
+      node_version:
+        description: "Phiên bản Node.js"
+        required: false
+        default: "18.x"
+        type: string
+
+# BẮT BUỘC: Cấp quyền id-token: write để Action có thể đăng nhập Azure OIDC
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  unit-test:
+    name: Run Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js ${{ inputs.node_version }}
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: "npm"
+          cache-dependency-path: "${{ inputs.working_directory }}/package-lock.json"
+
+      - name: Install Dependencies
+        working-directory: ${{ inputs.working_directory }}
+        run: npm ci --legacy-peer-deps
+
+      # Đăng nhập Azure OIDC
+      - name: Đăng nhập Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Lấy Secret từ Azure Key Vault
+      - name: Kéo Secrets từ Key Vault
+        uses: Azure/get-keyvault-secrets@v1
+        id: kvSecrets # Đặt ID để bước sau gọi lại
+        with:
+          #  thay bằng tên Key Vault thật (có thể dùng biến vars nếu đã lưu)
+          keyvault: "kv-devsecops-khiemdg"
+          secrets: "BLOB-CONNECTION-STRING"
+
+      # 3. Chạy test và bơm Secret vào môi trường
+      - name: Run Unit Tests
+        working-directory: ${{ inputs.working_directory }}
+        run: npm run test
+        env:
+          # Lấy output từ bước ID kvSecrets ở trên
+          BLOB_CONNECTION_STRING: ${{ steps.kvSecrets.outputs.BLOB-CONNECTION-STRING }}

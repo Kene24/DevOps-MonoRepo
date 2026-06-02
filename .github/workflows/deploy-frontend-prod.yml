@@ -1,0 +1,33 @@
+name: Deploy Frontend to PRODUCTION
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Nhập mã Tag của Image Frontend ĐÃ TEST THÀNH CÔNG trên DEV"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  gitops-deploy-prod:
+    name: Cập nhật K8s Manifest (PROD)
+    uses: ./.github/workflows/gitops-update.yaml
+    with:
+      environment: "prod"
+      chart_path: "k8s/frontend-chart" # Trỏ vào Frontend
+      new_tag: ${{ inputs.image_tag }}
+    secrets: inherit
+
+  notify-slack-prod:
+    needs: [gitops-deploy-prod]
+    if: always()
+    uses: ./.github/workflows/slack-notify.yaml
+    with:
+      service_name: "Frontend Web"
+      environment: "PRODUCTION"
+      is_success: ${{ !contains(needs.*.result, 'failure') }}
+    secrets:
+      WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_DEV }} # Dùng chung Webhook hiện tại

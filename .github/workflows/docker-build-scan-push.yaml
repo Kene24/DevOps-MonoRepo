@@ -1,0 +1,61 @@
+name: Reusable Docker Build, Scan & Push
+
+on:
+  workflow_call:
+    inputs:
+      context_dir:
+        description: "Thư mục chứa Dockerfile và code"
+        required: true
+        type: string
+      image_name:
+        description: "Tên image"
+        required: true
+        type: string
+    outputs:
+      image_tag:
+        description: "Tag của image vừa build (Short SHA)"
+        value: ${{ jobs.docker-pipeline.outputs.sha_short }}
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  docker-pipeline:
+    name: Build, Scan and Push Docker Image
+    runs-on: ubuntu-latest
+    outputs:
+      sha_short: ${{ steps.vars.outputs.sha_short }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Lấy Short SHA
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      - name: Đăng nhập Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Đăng nhập vào ACR
+        run: az acr login --name ${{ vars.ACR_NAME }}
+
+      - name: Build Docker Image
+        run: |
+          docker build --no-cache -t ${{ vars.ACR_NAME }}.azurecr.io/${{ inputs.image_name }}:${{ steps.vars.outputs.sha_short }} ${{ inputs.context_dir }}
+
+      - name: Quét lỗ hổng Docker Image với Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: "${{ vars.ACR_NAME }}.azurecr.io/${{ inputs.image_name }}:${{ steps.vars.outputs.sha_short }}"
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          severity: "CRITICAL,HIGH"
+
+      - name: Push Image lên ACR
+        run: docker push ${{ vars.ACR_NAME }}.azurecr.io/${{ inputs.image_name }}:${{ steps.vars.outputs.sha_short }}

@@ -1,0 +1,20 @@
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Chart.Name }}-monitor
+  labels:
+    # CỰC KỲ QUAN TRỌNG: Label này giúp Prometheus phát hiện ra file này
+    release: monitoring-stack 
+spec:
+  selector:
+    matchLabels:
+      app: {{ .Chart.Name }}
+  namespaceSelector:
+    matchNames:
+      - namespace-dev
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 15s
+{{- end }}

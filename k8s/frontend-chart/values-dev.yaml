@@ -1,0 +1,7 @@
+replicaCount: 1
+image:
+  tag: "b954abd"
+resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"

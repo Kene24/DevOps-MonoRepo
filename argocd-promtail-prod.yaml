@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: promtail-prod
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: "https://grafana.github.io/helm-charts"
+    chart: promtail
+    targetRevision: 6.15.x
+    helm:
+      values: |
+        config:
+          clients:
+            - url: http://104.43.72.82:3100/loki/api/v1/push
+        resources:
+          requests:
+            cpu: 20m
+            memory: 64Mi
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

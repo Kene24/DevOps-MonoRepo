@@ -1,0 +1,12 @@
+replicaCount: 1
+image:
+  repository: nt548devsecopsacrdevsecops.azurecr.io/devsecops-frontend
+  tag: "b954abd" # Bot sẽ điền
+  pullPolicy: Always
+resources:
+  requests:
+    cpu: "10m"
+    memory: "32Mi"
+  limits:
+    cpu: "50m"
+    memory: "64Mi"

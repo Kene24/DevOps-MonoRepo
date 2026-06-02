@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: "https://grafana.github.io/helm-charts"
+    chart: loki-stack
+    targetRevision: 2.9.x
+    helm:
+      values: |
+        loki:
+          isDefault: false
+          service:
+            type: LoadBalancer
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+        promtail:
+          enabled: true
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+        # Tắt grafana và prometheus đi vì đã có rồi
+        grafana:
+          enabled: false
+        prometheus:
+          enabled: false
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

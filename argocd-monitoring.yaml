@@ -1,0 +1,62 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    # Trỏ thẳng đến kho Helm chính thức của Prometheus
+    repoURL: "https://prometheus-community.github.io/helm-charts"
+    chart: kube-prometheus-stack
+    targetRevision: 56.x.x # Phiên bản ổn định
+    helm:
+      # Cấu hình các tham số quan trọng ở đây
+      values: |
+        grafana:
+          adminPassword: "admin" # Mật khẩu đăng nhập Grafana
+          service:
+            type: ClusterIP
+          additionalDataSources:
+            - name: Loki
+              type: loki
+              url: http://loki-stack.monitoring.svc.cluster.local:3100
+              access: proxy
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+        prometheus:
+          prometheusSpec:
+            serviceMonitorSelectorNilUsesHelmRelease: false
+            serviceMonitorNamespaceSelector: {} 
+            retention: 1d # Giữ dữ liệu trong 1 ngày để tiết kiệm dung lượng
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                cpu: 300m
+                memory: 512Mi
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 2Gi
+
+  destination:
+    server: "https://kubernetes.default.svc" # Triển khai vào chính cụm AKS hiện tại
+    namespace: monitoring
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

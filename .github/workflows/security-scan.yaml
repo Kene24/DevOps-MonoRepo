@@ -1,0 +1,29 @@
+name: Reusable Security Scan (Trivy)
+
+# workflow_call biến file này thành một template để các file khác gọi đến
+on:
+  workflow_call:
+    inputs:
+      scan_target:
+        description: "Đường dẫn thư mục cần quét"
+        required: true
+        type: string
+
+jobs:
+  trivy-fs-scan:
+    name: Quét lỗ hổng mã nguồn
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Chạy Trivy Scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: "fs" # Quét trực tiếp trên các file code
+          scan-ref: ${{ inputs.scan_target }} # Thư mục được truyền vào từ bên ngoài
+          format: "table" # Hiển thị kết quả dạng bảng
+          exit-code: "1" # Nếu phát hiện lỗi, đánh rớt pipeline ngay lập tức
+          ignore-unfixed: true # Bỏ qua các lỗi chưa có bản vá chính thức
+          vuln-type: "os,library" # Quét các thư viện (package.json)
+          severity: "CRITICAL,HIGH" # Chỉ báo cáo các lỗ hổng critical và high
